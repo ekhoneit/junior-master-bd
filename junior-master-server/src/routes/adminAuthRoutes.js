@@ -1,24 +1,23 @@
 const express = require('express');
 const {
     signUp,
-    resendOtp,
-    verifyOtp,
     login,
-    requestPasswordReset,
     refreshToken,
     logout,
     updatePassword,
     getCurrentUser } = require("../controllers/adminAuthController");
+const { authMiddleware } = require('../middlewares/authMiddleware');
 const router = express.Router();
+
+// only a logged-in admin can create another admin account (no email OTP step)
+const requireAdmin = (req, res, next) =>
+    req.user?.role === 'admin' ? next() : res.status(403).json({ success: false, error: 'Only admins can create admin accounts' });
 
 
 // Public routes
 ///api/admin-auth - auth
-router.post('/signup', signUp);
-router.post('/resend-otp', resendOtp);
-router.post('/verify-otp', verifyOtp);
+router.post('/signup', authMiddleware, requireAdmin, signUp);
 router.post('/login', login);
-router.post('/request-password-reset', requestPasswordReset);
 router.post('/refresh-token', refreshToken);
 
 

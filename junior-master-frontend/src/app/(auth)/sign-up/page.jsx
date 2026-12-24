@@ -106,43 +106,14 @@ const SignUp = () => {
                 trackSignUp(data.email ? 'email' : 'phone');
                 // Step 2: Create customer in your database
                 try {
+                    // Non-blocking: customer record is also synced by the server on signup
                     await createCustomerInDatabase(data, authResult.data?.user?.id);
-
-                    // Store email for verification
-                    sessionStorage.setItem('verificationEmail', data.email);
-                    sessionStorage.setItem('isPasswordReset', 'false');
-
-                    // Success message
-                    await Swal.fire({
-                        icon: 'success',
-                        title: 'Success!',
-                        text: 'Account created! Please check email for verification code.',
-                        confirmButtonColor: '#E52D27',
-                        showConfirmButton: true
-                    });
-
-                    // Redirect to OTP verification
-                    router.push('/verify-otp');
-
                 } catch (dbError) {
-                    // If database fails but auth succeeded, show specific error
-                    await Swal.fire({
-                        icon: 'warning',
-                        title: 'Partial Success',
-                        html: `
-                            <div class="text-left">
-                                <p>Authentication successful but profile creation failed.</p>
-                                <p class="text-sm mt-2">Please verify your email first, then contact support to complete your profile.</p>
-                            </div>
-                        `,
-                        confirmButtonColor: '#E52D27'
-                    });
-
-                    // Still allow verification
-                    sessionStorage.setItem('verificationEmail', data.email);
-                    sessionStorage.setItem('isPasswordReset', 'false');
-                    router.push('/verify-otp');
+                    console.error('Customer profile sync failed:', dbError);
                 }
+
+                toast.success('Account created! Welcome to Junior Master BD.');
+                router.push('/my-account');
             }
         } catch (error) {
             // Handle auth errors

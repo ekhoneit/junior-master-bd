@@ -69,41 +69,17 @@ const SignUp = () => {
         // Step 2: Create admin in database
         try {
           await createAdminUserInDatabase(data, authResult.data?.user?.id);
-
-          // Store email for verification
-          sessionStorage.setItem("verificationEmail", data.email);
-          sessionStorage.setItem("isPasswordReset", "false");
-
-          // Success message
-          await Swal.fire({
-            icon: "success",
-            title: "Success!",
-            text: "Account created! Please check email for verification code.",
-            confirmButtonColor: "#14b8a6",
-            showConfirmButton: true,
-          });
-
-          // Redirect to OTP verification
-          router.push("/verify-otp");
         } catch (dbError) {
-          // If database fails but auth succeeded, show specific error
-          await Swal.fire({
-            icon: "warning",
-            title: "Partial Success",
-            html: `
-                            <div class="text-left">
-                                <p>Authentication successful but profile creation failed.</p>
-                                <p class="text-sm mt-2">Please verify your email first, then contact support to complete your profile.</p>
-                            </div>
-                        `,
-            confirmButtonColor: "#14b8a6",
-          });
-
-          // Still allow verification
-          sessionStorage.setItem("verificationEmail", data.email);
-          sessionStorage.setItem("isPasswordReset", "false");
-          router.push("/verify-otp");
+          console.error("Admin profile creation failed:", dbError);
         }
+
+        await Swal.fire({
+          icon: "success",
+          title: "Success!",
+          text: "Admin account created. They can log in now.",
+          confirmButtonColor: "#E52D27",
+        });
+        router.push("/admin-management");
       }
     } catch (error) {
       // Handle auth errors
@@ -118,9 +94,9 @@ const SignUp = () => {
         icon: "error",
         title: "Oops...",
         text: errorMessage,
-        confirmButtonColor: "#14b8a6",
+        confirmButtonColor: "#E52D27",
         footer: errorMessage.includes("already registered")
-          ? '<a href="/" style="color: #14b8a6">Go to Login</a>'
+          ? '<a href="/" style="color: #E52D27">Go to Login</a>'
           : "",
       });
     } finally {

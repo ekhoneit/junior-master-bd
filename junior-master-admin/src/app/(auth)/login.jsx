@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Eye, EyeOff } from "lucide-react";
@@ -124,14 +123,6 @@ const Login = () => {
             )}
           </div>
 
-          <div className="flex items-center justify-end">
-            <Link
-              href="/forgot-password"
-              className="text-xs font-medium text-[#E52D27] hover:text-[#C62828] hover:underline transition-colors"
-            >
-              Forgot password?
-            </Link>
-          </div>
 
           <button
             type="submit"

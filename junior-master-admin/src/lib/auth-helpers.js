@@ -53,10 +53,14 @@ export function clearSession() {
 // Sign Up
 export async function signUp(email, password, name) {
     try {
+        // only a logged-in admin can create another admin (server checks the token)
+        const token = typeof window !== 'undefined' ? localStorage.getItem('supabase_access_token') : null;
         const response = await axios.post(`${API_URL}/api/admin-auth/signup`, {
             email,
             password,
             name
+        }, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
 
         console.log('✅ Sign up response:', response.data);
@@ -67,48 +71,6 @@ export async function signUp(email, password, name) {
     }
 }
 
-
-// In your auth-helpers.js
-export async function resendOtp(email) {
-    try {
-        const response = await axios.post(`${API_URL}/api/admin-auth/resend-otp`, {
-            email
-        });
-        return response.data;
-    } catch (error) {
-        throw new Error(error.response?.data?.error || 'Failed to resend OTP');
-    }
-}
-
-
-// Verify OTP
-export async function verifyOtp(email, otp, isPasswordReset = false) {
-    try {
-        const response = await axios.post(`${API_URL}/api/admin-auth/verify-otp`, {
-            email,
-            otp,
-            isPasswordReset
-        });
-
-        if (response.data.success && response.data.data.session) {
-            // Store session in localStorage
-            localStorage.setItem('supabase_access_token', response.data.data.session.access_token);
-            localStorage.setItem('supabase_refresh_token', response.data.data.session.refresh_token);
-
-            // Store user data
-            localStorage.setItem('supabase_user', JSON.stringify(response.data.data.user));
-
-            // Update cache
-            cachedUser = response.data.data.user;
-            notifyAuthChange();
-        }
-
-        return response.data;
-    } catch (error) {
-        console.error('❌ OTP verification error:', error.response?.data);
-        throw new Error(error.response?.data?.error || 'OTP verification failed');
-    }
-}
 
 // Login with Email/Password
 export async function login(email, password) {
@@ -138,20 +100,6 @@ export async function login(email, password) {
     }
 }
 
-
-// Request Password Reset
-export async function requestPasswordReset(email) {
-    try {
-        const response = await axios.post(`${API_URL}/api/admin-auth/request-password-reset`, {
-            email
-        });
-
-        return response.data;
-    } catch (error) {
-        console.error('❌ Password reset request error:', error.response?.data);
-        throw new Error(error.response?.data?.error || 'Password reset request failed');
-    }
-}
 
 // Update Password
 export async function updatePassword(newPassword) {

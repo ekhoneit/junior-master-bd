@@ -12,43 +12,11 @@ export async function signUp(email, password, phone, fullName) {
             fullName
         });
 
-        console.log('✅ Sign up response:', response.data);
-        return response.data;
-    } catch (error) {
-        console.error('❌ Sign up error:', error.response?.data);
-        throw new Error(error.response?.data?.error || error.response?.data?.message || 'Sign up failed');
-    }
-}
-
-// Resend OTP
-export async function resendOtp(email) {
-    try {
-        const response = await axios.post(`${API_URL}/api/auth/resend-otp`, {
-            email
-        });
-        return response.data;
-    } catch (error) {
-        throw new Error(error.response?.data?.error || error.response?.data?.message || 'Failed to resend OTP');
-    }
-}
-
-// Verify OTP
-export async function verifyOtp(email, otp, isPasswordReset = false) {
-    try {
-        const response = await axios.post(`${API_URL}/api/auth/verify-otp`, {
-            email,
-            otp,
-            isPasswordReset
-        });
-
+        // no email verification: signup logs the customer in straight away
         if (response.data.success && response.data.data?.session) {
-            // Store session in localStorage
             localStorage.setItem('supabase_access_token', response.data.data.session.access_token);
             localStorage.setItem('supabase_refresh_token', response.data.data.session.refresh_token);
-
-            // Store user data
             localStorage.setItem('supabase_user', JSON.stringify(response.data.data.user));
-
             if (typeof window !== 'undefined') {
                 window.dispatchEvent(new Event('authChange'));
             }
@@ -56,8 +24,8 @@ export async function verifyOtp(email, otp, isPasswordReset = false) {
 
         return response.data;
     } catch (error) {
-        console.error('❌ OTP verification error:', error.response?.data);
-        throw new Error(error.response?.data?.error || error.response?.data?.message || 'OTP verification failed');
+        console.error('❌ Sign up error:', error.response?.data);
+        throw new Error(error.response?.data?.error || error.response?.data?.message || 'Sign up failed');
     }
 }
 
@@ -111,20 +79,6 @@ export async function loginWithMobile(phone, password) {
     } catch (error) {
         console.error('❌ Mobile login error:', error.response?.data);
         throw new Error(error.response?.data?.error || error.response?.data?.message || 'Login failed');
-    }
-}
-
-// Request Password Reset
-export async function requestPasswordReset(email) {
-    try {
-        const response = await axios.post(`${API_URL}/api/auth/request-password-reset`, {
-            email
-        });
-
-        return response.data;
-    } catch (error) {
-        console.error('❌ Password reset request error:', error.response?.data);
-        throw new Error(error.response?.data?.error || error.response?.data?.message || 'Password reset request failed');
     }
 }
 

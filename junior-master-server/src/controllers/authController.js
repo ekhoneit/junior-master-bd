@@ -1,17 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { render } = require('@react-email/render');
-const { mailer, fromAddresses, emailTemplates } = require('./emailController');
 
 const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || process.env.BETTER_AUTH_SECRET || 'juniormaster-jwt-secret-key';
 const TOKEN_EXPIRY = '7d';
-
-// Generate 6-digit numeric OTP
-function generateOTP() {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
 
 // Generate JWT Token
 function generateToken(user) {
@@ -28,7 +21,7 @@ function generateToken(user) {
 }
 
 // ============================================================
-// SIGN UP CONTROLLER (Customer)
+// SIGN UP CONTROLLER (Customer) - no email verification / OTP
 // ============================================================
 exports.signUp = async (req, res) => {
     try {
@@ -43,12 +36,8 @@ exports.signUp = async (req, res) => {
 
         const normalizedEmail = email.toLowerCase().trim();
 
-        // 1. Check if user already exists
-        let user = await prisma.user.findUnique({
-            where: { email: normalizedEmail }
-        });
-
-        if (user && user.emailVerified) {
+        const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+        if (existing) {
             return res.status(400).json({
                 success: false,
                 error: 'Email already registered. Please login.'
@@ -57,213 +46,33 @@ exports.signUp = async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // 2. If unverified user exists, update; else create new
-        if (user) {
-            user = await prisma.user.update({
-                where: { id: user.id },
-                data: {
-                    name: fullName || user.name,
-                    phone: phone || user.phone
-                }
-            });
-
-            await prisma.account.deleteMany({
-                where: { userId: user.id, providerId: 'credential' }
-            });
-
-            await prisma.account.create({
-                data: {
-                    userId: user.id,
-                    accountId: user.id,
-                    providerId: 'credential',
-                    password: hashedPassword
-                }
-            });
-        } else {
-            user = await prisma.user.create({
-                data: {
-                    email: normalizedEmail,
-                    name: fullName || 'Customer',
-                    phone: phone || '',
-                    role: 'user',
-                    emailVerified: false,
-                    accounts: {
-                        create: {
-                            accountId: normalizedEmail,
-                            providerId: 'credential',
-                            password: hashedPassword
-                        }
+        const user = await prisma.user.create({
+            data: {
+                email: normalizedEmail,
+                name: fullName || 'Customer',
+                phone: phone || '',
+                role: 'user',
+                emailVerified: true,
+                accounts: {
+                    create: {
+                        accountId: normalizedEmail,
+                        providerId: 'credential',
+                        password: hashedPassword
                     }
                 }
-            });
-        }
-
-        // 3. Generate & store 6-digit OTP in Verification table (valid 15 mins)
-        const otp = generateOTP();
-        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
-        await prisma.verification.deleteMany({
-            where: { identifier: `signup_${normalizedEmail}` }
-        });
-
-        await prisma.verification.create({
-            data: {
-                identifier: `signup_${normalizedEmail}`,
-                value: otp,
-                expiresAt
             }
         });
 
-        // 4. Send Verification Email via Resend
+        // Make sure a Customer record exists for this account
         try {
-            const emailHtml = await render(
-                emailTemplates.verification({
-                    otp: otp,
-                    isPasswordReset: false
-                })
-            );
-
-            await mailer.sendEmail({
-                from: fromAddresses.verification,
-                to: normalizedEmail,
-                subject: 'Verify your email - Junior Master BD',
-                html: emailHtml
+            const customer = await prisma.customer.findFirst({
+                where: { OR: [{ email: normalizedEmail }, ...(user.phone ? [{ phone: user.phone }] : [])] }
             });
-        } catch (emailError) {
-            console.error('❌ Verification email failed:', emailError.message);
-        }
-
-        return res.status(201).json({
-            success: true,
-            message: 'Account created. Check email for verification code.',
-            data: {
-                user: {
-                    id: user.id,
-                    email: user.email,
-                    phone: user.phone
-                }
-            }
-        });
-
-    } catch (error) {
-        console.error('SignUp error:', error);
-        return res.status(500).json({
-            success: false,
-            error: error.message || 'Internal server error'
-        });
-    }
-};
-
-// ============================================================
-// RESEND OTP CONTROLLER
-// ============================================================
-exports.resendOtp = async (req, res) => {
-    try {
-        const { email, isPasswordReset } = req.body;
-
-        if (!email) {
-            return res.status(400).json({ error: 'Email is required' });
-        }
-
-        const normalizedEmail = email.toLowerCase().trim();
-        const otp = generateOTP();
-        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-        const identifier = isPasswordReset ? `reset_${normalizedEmail}` : `signup_${normalizedEmail}`;
-
-        await prisma.verification.deleteMany({
-            where: { identifier }
-        });
-
-        await prisma.verification.create({
-            data: {
-                identifier,
-                value: otp,
-                expiresAt
-            }
-        });
-
-        try {
-            const emailHtml = await render(
-                emailTemplates.verification({
-                    otp: otp,
-                    isPasswordReset: !!isPasswordReset
-                })
-            );
-
-            await mailer.sendEmail({
-                from: fromAddresses.verification,
-                to: normalizedEmail,
-                subject: isPasswordReset ? 'Reset your password - Junior Master BD' : 'Verify your email - Junior Master BD',
-                html: emailHtml
-            });
-        } catch (emailError) {
-            console.error('Brevo email error:', emailError);
-        }
-
-        return res.json({
-            success: true,
-            message: 'New verification code sent'
-        });
-
-    } catch (error) {
-        console.error('Resend OTP error:', error);
-        return res.status(500).json({ error: error.message || 'Failed to resend code' });
-    }
-};
-
-// ============================================================
-// VERIFY OTP CONTROLLER
-// ============================================================
-exports.verifyOtp = async (req, res) => {
-    try {
-        const { email, otp, isPasswordReset } = req.body;
-
-        if (!email || !otp) {
-            return res.status(400).json({
-                success: false,
-                error: 'Email and OTP are required'
-            });
-        }
-
-        const normalizedEmail = email.toLowerCase().trim();
-        const identifier = isPasswordReset ? `reset_${normalizedEmail}` : `signup_${normalizedEmail}`;
-
-        const record = await prisma.verification.findFirst({
-            where: {
-                identifier,
-                value: otp.toString().trim(),
-                expiresAt: { gt: new Date() }
-            }
-        });
-
-        if (!record) {
-            return res.status(400).json({
-                success: false,
-                error: 'Invalid or expired OTP code'
-            });
-        }
-
-        // Delete used OTP
-        await prisma.verification.delete({ where: { id: record.id } });
-
-        // Update User emailVerified status
-        const user = await prisma.user.update({
-            where: { email: normalizedEmail },
-            data: { emailVerified: true }
-        });
-
-        // Also ensure or sync Customer record in schema
-        try {
-            let customer = await prisma.customer.findFirst({
-                where: { OR: [{ email: normalizedEmail }, { phone: user.phone || 'N/A' }] }
-            });
-
             if (!customer) {
                 const count = await prisma.customer.count();
-                const customerCode = `CUS-${1000 + count + 1}`;
                 await prisma.customer.create({
                     data: {
-                        customerCode,
+                        customerCode: `CUS-${1000 + count + 1}`,
                         fullName: user.name || 'Customer',
                         email: normalizedEmail,
                         phone: user.phone || '',
@@ -275,11 +84,12 @@ exports.verifyOtp = async (req, res) => {
             console.warn('Customer sync warning:', e.message);
         }
 
+        // Log the customer in straight away
         const token = generateToken(user);
 
-        return res.status(200).json({
+        return res.status(201).json({
             success: true,
-            message: 'Verification successful',
+            message: 'Account created successfully',
             data: {
                 user: {
                     id: user.id,
@@ -294,8 +104,8 @@ exports.verifyOtp = async (req, res) => {
                     user: {
                         id: user.id,
                         email: user.email,
-                        emailVerified: user.emailVerified,
-                        email_confirmed_at: user.emailVerified ? new Date().toISOString() : null,
+                        emailVerified: true,
+                        email_confirmed_at: new Date().toISOString(),
                         user_metadata: {
                             full_name: user.name,
                             phone: user.phone
@@ -306,7 +116,7 @@ exports.verifyOtp = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Verify OTP error:', error);
+        console.error('SignUp error:', error);
         return res.status(500).json({
             success: false,
             error: error.message || 'Internal server error'
@@ -364,13 +174,6 @@ exports.login = async (req, res) => {
             });
         }
 
-        if (!user.emailVerified) {
-            return res.status(400).json({
-                success: false,
-                error: 'Email not verified. Please verify your email first.'
-            });
-        }
-
         const token = generateToken(user);
 
         return res.status(200).json({
@@ -403,73 +206,6 @@ exports.login = async (req, res) => {
 
     } catch (error) {
         console.error('Login error:', error);
-        return res.status(500).json({
-            success: false,
-            error: error.message || 'Internal server error'
-        });
-    }
-};
-
-// ============================================================
-// REQUEST PASSWORD RESET
-// ============================================================
-exports.requestPasswordReset = async (req, res) => {
-    try {
-        const { email } = req.body;
-        if (!email) {
-            return res.status(400).json({ success: false, error: 'Email is required' });
-        }
-
-        const normalizedEmail = email.toLowerCase().trim();
-        const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                error: 'No account found with this email'
-            });
-        }
-
-        const otp = generateOTP();
-        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
-        await prisma.verification.deleteMany({
-            where: { identifier: `reset_${normalizedEmail}` }
-        });
-
-        await prisma.verification.create({
-            data: {
-                identifier: `reset_${normalizedEmail}`,
-                value: otp,
-                expiresAt
-            }
-        });
-
-        try {
-            const emailHtml = await render(
-                emailTemplates.verification({
-                    otp: otp,
-                    isPasswordReset: true
-                })
-            );
-
-            await mailer.sendEmail({
-                from: fromAddresses.verification,
-                to: normalizedEmail,
-                subject: 'Reset your password - Junior Master BD',
-                html: emailHtml
-            });
-        } catch (emailError) {
-            console.error('Password reset email error:', emailError);
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: 'Password reset code sent to your email'
-        });
-
-    } catch (error) {
-        console.error('Request password reset error:', error);
         return res.status(500).json({
             success: false,
             error: error.message || 'Internal server error'

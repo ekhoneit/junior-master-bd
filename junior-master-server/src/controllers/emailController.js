@@ -446,29 +446,6 @@ exports.sendEmailDirect = async ({
   }
 
   switch (type) {
-    case "verification": {
-      if (!process.env.BREVO_API_KEY) {
-        throw new Error("BREVO_API_KEY is not configured");
-      }
-
-      const otp = Math.floor(100000 + Math.random() * 900000).toString();
-      const emailHtml = await render(
-        emailTemplates.verification({
-          otp: otp,
-          isPasswordReset: !!isPasswordReset,
-        }),
-      );
-
-      return await mailer.sendEmail({
-        from: fromAddresses.verification,
-        to: email,
-        subject: isPasswordReset
-          ? "Reset your password - Junior Master BD"
-          : "Verify your email - Junior Master BD",
-        html: emailHtml,
-      });
-    }
-
     case "welcome": {
       const dashboardUrl = origin
         ? `${origin}/my-account`
