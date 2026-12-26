@@ -215,7 +215,9 @@ s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
 fbq('init', '${dynamicPixelId}');
 window.__JUNIOR_MASTER_PIXEL_TEST_CODE__ = ${JSON.stringify(dynamicTestEventCode)};
-${dynamicTestEventCode ? `fbq('track', 'PageView', {}, { test_event_code: ${JSON.stringify(dynamicTestEventCode)} });` : `fbq('track', 'PageView');`}`,
+// PageView and other events come from PageTracker/dataLayer; send any that fired before this script ran
+(window.__JM_PENDING_FBQ__ || []).forEach(function(e){ e[2] ? fbq('track', e[0], e[1], e[2]) : fbq('track', e[0], e[1]); });
+window.__JM_PENDING_FBQ__ = [];`,
               }}
             />
             <noscript>

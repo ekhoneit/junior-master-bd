@@ -15,6 +15,7 @@ import toast from "react-hot-toast";
 import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useContact } from "@/lib/dataFetch";
+import { trackViewItem } from "@/utils/dataLayer";
 import {
   calculateVariantPrice,
   formatPrice,
@@ -170,6 +171,15 @@ export default function ProductDetailsClient({
 
   const currentSku =
     (isVariantProduct && selectedVariant?.sku) || product?.sku || "N/A";
+
+  // Meta ViewContent / GA4 view_item, once per product opened
+  const viewTrackedFor = useRef(null);
+  useEffect(() => {
+    if (!product?.id || viewTrackedFor.current === product.id) return;
+    viewTrackedFor.current = product.id;
+    trackViewItem({ ...product, unitPrice: discountedPrice });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
 
   const validateVariantSelection = () => {
     if (!isVariantProduct) return true;

@@ -31,14 +31,18 @@ export const pushToDataLayer = (payload, isEcommerce = false) => {
 
     // Direct Meta Pixel (fbq) bridge to guarantee extension/browser tracking
     if (typeof window !== 'undefined') {
-      window.fbq = window.fbq || function() {
-        (window.fbq.q = window.fbq.q || []).push(arguments);
-      };
+      // Never create a fake fbq here: the Meta base code skips loading fbevents.js when fbq
+      // already exists. Until the real pixel is set up, park events; the layout flushes them.
+      const pixelReady = !!(window.fbq && (window.fbq.callMethod || window.fbq.queue));
       try {
         const ev = payload.event;
         const dynamicTestCode = (typeof window !== 'undefined' && window.__JUNIOR_MASTER_PIXEL_TEST_CODE__) ? window.__JUNIOR_MASTER_PIXEL_TEST_CODE__ : '';
         const testCodeOpt = dynamicTestCode ? { test_event_code: dynamicTestCode } : undefined;
         const trackFbq = (eventName, params = {}) => {
+          if (!pixelReady) {
+            (window.__JM_PENDING_FBQ__ = window.__JM_PENDING_FBQ__ || []).push([eventName, params, testCodeOpt]);
+            return;
+          }
           if (testCodeOpt) {
             window.fbq('track', eventName, params, testCodeOpt);
           } else {
